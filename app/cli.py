@@ -2,12 +2,14 @@ import argparse
 import sys
 
 import uvicorn
+from pypdf.errors import PdfReadError
 
-from app.ingest import ingest_pdf
+from app.config import settings
+from app.ingest import NoExtractableText, delete_document, ingest_pdf, list_documents
 from app.query import query_documents
 
 
-def main():
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ragchat",
         description="Chat with your documents using RAG.",
@@ -22,13 +24,36 @@ def main():
     query_parser = subparsers.add_parser("query", help="Ask a question")
     query_parser.add_argument("question", help="Your question")
 
-    # serve command
-    subparsers.add_parser("serve", help="Start the API server")
+    # documents commands
+    subparsers.add_parser("documents", help="List ingested documents")
+    forget_parser = subparsers.add_parser("forget", help="Remove an ingested document")
+    forget_parser.add_argument("filename", help="Filename it was ingested as")
 
+    # serve command
+    serve_parser = subparsers.add_parser("serve", help="Start the API server")
+    serve_parser.add_argument("--host", default=settings.api_host)
+    serve_parser.add_argument("--port", type=int, default=settings.api_port)
+    serve_parser.add_argument(
+        "--reload",
+        action="store_true",
+        help="Restart on code changes. For development only.",
+    )
+
+    return parser
+
+
+def main():
+    parser = _build_parser()
     args = parser.parse_args()
 
     if args.command == "ingest":
-        result = ingest_pdf(args.file)
+        # A missing file or an unreadable PDF is the user's typo, not a crash, so
+        # it gets a message instead of a traceback.
+        try:
+            result = ingest_pdf(args.file)
+        except (FileNotFoundError, NoExtractableText, PdfReadError) as err:
+            print(f"error: {err}", file=sys.stderr)
+            sys.exit(1)
         print(f"Ingested: {result['filename']}")
         print(f"  Pages: {result['pages']}")
         print(f"  Chunks: {result['chunks']}")
@@ -41,8 +66,25 @@ def main():
             for src in result["sources"]:
                 print(f"  - {src['filename']} (page {src['page']})")
 
+    elif args.command == "documents":
+        documents = list_documents()
+        if not documents:
+            print("No documents ingested yet.")
+        for doc in documents:
+            print(f"  - {doc['filename']} ({doc['chunks']} chunks)")
+
+    elif args.command == "forget":
+        removed = delete_document(args.filename)
+        if not removed:
+            print(f"error: no document named {args.filename}", file=sys.stderr)
+            sys.exit(1)
+        print(f"Removed {args.filename} ({removed} chunks)")
+
     elif args.command == "serve":
-        uvicorn.run("app.api:app", host="0.0.0.0", port=8000, reload=True)
+        # reload defaults off. It used to be on unconditionally, which watches the
+        # filesystem and runs a reloader supervisor in what the README presents as
+        # the way to run the server.
+        uvicorn.run("app.api:app", host=args.host, port=args.port, reload=args.reload)
 
     else:
         parser.print_help()

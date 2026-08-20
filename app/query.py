@@ -9,10 +9,31 @@ SYSTEM_PROMPT = (
     "Use ONLY the context below to answer. If the answer is not "
     "in the context, say \"I don't have enough information to "
     'answer that."\n'
-    "Always cite which source document and page number your "
-    "answer comes from.\n\n"
+    "Every excerpt below is labelled with the document it came from "
+    "and its page number. Cite that label for each claim you make, "
+    "and do not cite a document or page that is not shown here.\n\n"
     "Context:\n{context}"
 )
+
+NOTHING_INGESTED = "No documents have been ingested yet. Please upload a PDF first."
+
+
+def format_context(documents: list[str], metadatas: list[dict]) -> str:
+    """Label every excerpt with its source, since the prompt tells the model to cite.
+
+    The context used to be the chunk texts joined together with no filename or
+    page number anywhere in it, while the system prompt said "always cite which
+    source document and page number your answer comes from". The model was
+    ordered to cite and given nothing to cite from, so any citation inside the
+    answer text was invented. The `sources` list in the response was always right,
+    because it is built from the metadata directly; it was the prose that could
+    not be.
+    """
+    return "\n\n---\n\n".join(
+        f"[source: {metadata.get('source', 'unknown')}, "
+        f"page {metadata.get('page', '?')}]\n{document}"
+        for document, metadata in zip(documents, metadatas)
+    )
 
 
 def query_documents(question: str) -> dict:
@@ -25,25 +46,23 @@ def query_documents(question: str) -> dict:
     )
 
     if not results["documents"] or not results["documents"][0]:
-        return {
-            "answer": "No documents have been ingested yet. Please upload a PDF first.",
-            "sources": [],
-        }
+        return {"answer": NOTHING_INGESTED, "sources": []}
 
-    context_parts = []
+    documents = results["documents"][0]
+    metadatas = results["metadatas"][0]
+
+    # One entry per document and page, keeping the snippet from the best-ranked
+    # chunk of that page. Deduplicating on the whole record including the snippet
+    # only ever collapsed byte-identical chunks, so a page that matched twice was
+    # listed twice.
     sources = []
-
-    for doc, metadata in zip(results["documents"][0], results["metadatas"][0]):
-        context_parts.append(doc)
-        source_info = {
-            "filename": metadata.get("source", "unknown"),
-            "page": metadata.get("page", 0),
-            "snippet": doc[:200],
-        }
-        if source_info not in sources:
-            sources.append(source_info)
-
-    context = "\n\n---\n\n".join(context_parts)
+    seen = set()
+    for document, metadata in zip(documents, metadatas):
+        key = (metadata.get("source", "unknown"), metadata.get("page", 0))
+        if key in seen:
+            continue
+        seen.add(key)
+        sources.append({"filename": key[0], "page": key[1], "snippet": document[:200]})
 
     llm = ChatOllama(
         model=settings.ollama_model,
@@ -51,7 +70,7 @@ def query_documents(question: str) -> dict:
     )
 
     messages = [
-        ("system", SYSTEM_PROMPT.format(context=context)),
+        ("system", SYSTEM_PROMPT.format(context=format_context(documents, metadatas))),
         ("human", question),
     ]
 

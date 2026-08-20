@@ -3,8 +3,10 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from pydantic import BaseModel
+from pypdf.errors import PdfReadError
 
-from app.ingest import ingest_pdf
+from app.config import settings
+from app.ingest import NoExtractableText, delete_document, ingest_pdf, list_documents
 from app.query import query_documents
 
 app = FastAPI(
@@ -15,6 +17,8 @@ app = FastAPI(
     ),
     version="0.1.0",
 )
+
+_READ_CHUNK = 1024 * 1024
 
 
 class QueryRequest(BaseModel):
@@ -38,27 +42,81 @@ class IngestResponse(BaseModel):
     pages: int
 
 
+class Document(BaseModel):
+    filename: str
+    chunks: int
+
+
+class DeleteResponse(BaseModel):
+    filename: str
+    chunks_removed: int
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
 
+async def _spool_upload(file: UploadFile, destination: Path) -> None:
+    """Copy the upload to disk, giving up once it exceeds the size limit.
+
+    Read in pieces rather than with a single `await file.read()`, which held the
+    whole document in memory and had no ceiling at all.
+    """
+    limit = settings.max_file_size_mb * 1024 * 1024
+    written = 0
+    with destination.open("wb") as out:
+        while chunk := await file.read(_READ_CHUNK):
+            written += len(chunk)
+            if written > limit:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"File exceeds the {settings.max_file_size_mb} MB limit.",
+                )
+            out.write(chunk)
+
+
 @app.post("/ingest", response_model=IngestResponse)
 async def ingest(file: UploadFile):
-    if not file.filename or not file.filename.endswith(".pdf"):
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
+    # Keep the last component only. The name is what the document is cited as and
+    # what its chunk ids are built from, and a client chooses it freely.
+    source_name = Path(file.filename).name
+    if not source_name or source_name.startswith("."):
+        raise HTTPException(status_code=400, detail="Invalid filename.")
+
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
-        content = await file.read()
-        tmp.write(content)
         tmp_path = Path(tmp.name)
 
     try:
-        result = ingest_pdf(tmp_path)
+        await _spool_upload(file, tmp_path)
+        # The real filename has to be passed through. The temp file's name is
+        # random, and it used to be what every API-ingested document was stored
+        # and cited as.
+        return ingest_pdf(tmp_path, source_name=source_name)
+    except NoExtractableText as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    except PdfReadError as err:
+        raise HTTPException(
+            status_code=400, detail=f"Could not read {source_name} as a PDF: {err}"
+        ) from err
     finally:
         tmp_path.unlink(missing_ok=True)
 
-    return result
+
+@app.get("/documents", response_model=list[Document])
+def documents():
+    return list_documents()
+
+
+@app.delete("/documents/{filename}", response_model=DeleteResponse)
+def remove_document(filename: str):
+    removed = delete_document(filename)
+    if not removed:
+        raise HTTPException(status_code=404, detail=f"No document named {filename}.")
+    return {"filename": filename, "chunks_removed": removed}
 
 
 @app.post("/query", response_model=QueryResponse)

@@ -9,6 +9,14 @@ class Settings(BaseSettings):
     chunk_size: int = 1000
     chunk_overlap: int = 200
     top_k: int = 5
+    max_file_size_mb: int = 50
+
+    # Where `ragchat serve` binds. 127.0.0.1 rather than 0.0.0.0, because this
+    # has no authentication of any kind and anyone who can reach the port can
+    # read every ingested document. Set 0.0.0.0 deliberately if that is what you
+    # want; the Docker image does, since there the port is what compose publishes.
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
 
     model_config = {"env_prefix": "RAGCHAT_"}
 

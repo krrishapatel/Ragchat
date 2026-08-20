@@ -12,11 +12,20 @@ services:
       - "8000:8000"
     environment:
       - RAGCHAT_OLLAMA_BASE_URL=http://ollama:11434
+      # Stated rather than left to the default, so it cannot drift away from the
+      # volume mount below and start writing the store into a layer that is
+      # thrown away when the container is replaced.
+      - RAGCHAT_CHROMA_PERSIST_DIR=/app/data/chroma
     depends_on:
       - ollama
     volumes:
       - chroma_data:/app/data/chroma
 
+# The ollama image ships the server with no models. `docker compose up` starts
+# both services, but a query fails until the models are pulled into ollama_data:
+#   docker compose exec ollama ollama pull llama3.2
+#   docker compose exec ollama ollama pull nomic-embed-text
+# Once pulled they persist in the volume. See the README.
 volumes:
   ollama_data:
   chroma_data:

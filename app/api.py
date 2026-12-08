@@ -1,7 +1,9 @@
+import html
 import tempfile
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 from pypdf.errors import PdfReadError
 
@@ -19,6 +21,7 @@ app = FastAPI(
 )
 
 _READ_CHUNK = 1024 * 1024
+STATIC_DIR = Path(__file__).parent / "static"
 
 
 class QueryRequest(BaseModel):
@@ -50,6 +53,23 @@ class Document(BaseModel):
 class DeleteResponse(BaseModel):
     filename: str
     chunks_removed: int
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse("/demo")
+
+
+@app.get("/demo", response_class=HTMLResponse, include_in_schema=False)
+def demo_page():
+    """A clickable front end for ingest -> query.
+
+    Plain HTML and fetch() against the same public endpoints, so it adds no
+    behavior the API does not already have. The model name is filled in from
+    settings so the page says what is actually answering.
+    """
+    page = (STATIC_DIR / "demo.html").read_text()
+    return HTMLResponse(page.replace("{{MODEL}}", html.escape(settings.ollama_model)))
 
 
 @app.get("/health")

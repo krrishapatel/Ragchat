@@ -26,6 +26,20 @@ def upload(pdf_path, filename=None):
     }
 
 
+async def test_demo_page(client):
+    resp = await client.get("/demo")
+    assert resp.status_code == 200
+    assert "ragchat" in resp.text
+    assert settings.ollama_model in resp.text
+    assert "{{MODEL}}" not in resp.text
+
+
+async def test_root_redirects_to_demo(client):
+    resp = await client.get("/")
+    assert resp.status_code == 307
+    assert resp.headers["location"] == "/demo"
+
+
 async def test_health(client):
     resp = await client.get("/health")
     assert resp.status_code == 200

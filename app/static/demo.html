@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ragchat</title>
+    <style>
+        :root {
+            --bg: #1b1815;
+            --panel: #201c18;
+            --ink: #efe6d6;
+            --muted: #a89f90;
+            --ochre: #d4a25a;
+            --leaf: #7fae9c;
+            --red: #d97a6c;
+            --line: rgba(239, 230, 214, 0.14);
+            --mono: 'SF Mono', Menlo, Consolas, monospace;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            color: var(--ink);
+            background: var(--bg);
+            line-height: 1.5;
+        }
+        .container { max-width: 1320px; margin: 0 auto; padding: 32px 24px 64px; }
+
+        header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; gap: 16px; flex-wrap: wrap; }
+        header h1 { font-family: var(--mono); font-size: 1.3rem; font-weight: 600; }
+        header a { color: var(--muted); text-decoration: none; font-size: 0.9rem; }
+        header a:hover { color: var(--ink); }
+        .lede { color: var(--muted); margin-bottom: 28px; max-width: 760px; }
+
+        .bar {
+            display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+            border: 1px solid var(--line); border-radius: 8px;
+            padding: 10px 14px; margin-bottom: 18px;
+            font-family: var(--mono); font-size: 0.85rem;
+        }
+        .dots { display: flex; gap: 6px; }
+        .dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(239, 230, 214, 0.2); display: block; }
+        .bar .app { font-weight: 600; }
+        .bar .method { color: var(--ochre); font-weight: 600; }
+        .pill {
+            border: 1px solid var(--line); border-radius: 999px;
+            padding: 1px 9px; font-size: 0.75rem; color: var(--muted);
+        }
+        .pill.ok { color: var(--leaf); border-color: rgba(127, 174, 156, 0.5); }
+        .pill.error { color: var(--red); border-color: rgba(217, 122, 108, 0.5); }
+        .pill.wait { color: var(--ochre); border-color: rgba(212, 162, 90, 0.5); }
+        .bar .right { margin-left: auto; color: var(--muted); font-size: 0.75rem; }
+
+        .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+        .col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+        @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+
+        .panel {
+            border: 1px solid var(--line); border-radius: 8px;
+            background: var(--panel); min-width: 0;
+        }
+        .panel-head {
+            padding: 9px 14px; border-bottom: 1px solid var(--line);
+            font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.06em;
+            color: var(--muted); text-transform: uppercase;
+        }
+        .panel-head b { color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 600; margin-left: 6px; }
+        .panel-body { padding: 14px; }
+        .empty { color: var(--muted); font-size: 0.85rem; font-style: italic; }
+
+        .cmd { font-family: var(--mono); font-size: 0.8rem; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+        .cmd .str { color: var(--ochre); }
+        .cmd .dim { color: var(--muted); }
+        .cmd + .cmd { margin-top: 12px; }
+
+        .drop {
+            display: block;
+            border: 1px dashed rgba(239, 230, 214, 0.28);
+            border-radius: 8px;
+            padding: 16px;
+            margin-top: 12px;
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        .drop:hover, .drop.over { border-color: var(--ochre); color: var(--ink); }
+        .drop input { display: none; }
+
+        .docs { margin-top: 12px; font-family: var(--mono); font-size: 0.78rem; }
+        .docs:empty { display: none; }
+        .doc { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); color: var(--muted); }
+        .doc span b { color: var(--ink); font-weight: 500; }
+        .doc button { padding: 1px 8px; font-size: 0.72rem; border-color: var(--line); color: var(--muted); }
+        .doc button:hover { color: var(--red); border-color: var(--red); background: transparent; }
+
+        .ask { display: flex; gap: 10px; align-items: center; }
+        .ask input {
+            flex: 1; min-width: 0;
+            background: transparent; color: var(--ink);
+            border: 0; outline: none;
+            font: inherit; font-size: 1.15rem;
+        }
+        .ask input::placeholder { color: var(--muted); }
+
+        button {
+            padding: 7px 16px;
+            border: 1px solid var(--ochre);
+            border-radius: 6px;
+            background: transparent;
+            color: var(--ochre);
+            font-family: var(--mono);
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
+        button:hover { background: rgba(212, 162, 90, 0.12); }
+        button:disabled { opacity: 0.5; cursor: wait; }
+
+        .answer { font-size: 1.02rem; line-height: 1.7; white-space: pre-wrap; min-height: 140px; }
+        .cite {
+            font-family: var(--mono); font-size: 0.78rem; color: var(--ochre);
+            border: 1px solid rgba(212, 162, 90, 0.5); border-radius: 4px;
+            padding: 0 5px; white-space: nowrap;
+        }
+
+        .source {
+            border: 1px solid var(--line); border-radius: 8px;
+            padding: 12px 14px;
+        }
+        .source + .source { margin-top: 12px; }
+        .source-top { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 0.8rem; margin-bottom: 8px; }
+        .source-top .rank { color: var(--muted); }
+        .source-top .page {
+            color: var(--leaf); border: 1px solid rgba(127, 174, 156, 0.5);
+            border-radius: 999px; padding: 0 8px; font-size: 0.75rem;
+        }
+        .snippet { font-family: var(--mono); font-size: 0.78rem; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+
+        .status { margin-top: 10px; font-family: var(--mono); font-size: 0.8rem; }
+        .status:empty { display: none; }
+        .status.error { color: var(--red); }
+        .status.ok { color: var(--leaf); }
+        .status.wait { color: var(--ochre); }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>ragchat</h1>
+        <a href="/docs">API docs</a>
+    </header>
+    <p class="lede">Upload PDFs, then ask questions about them. Every answer comes with the pages it was drawn from.</p>
+
+    <div class="bar">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span class="app">ragchat</span>
+        <span><span class="method">POST</span> /query</span>
+        <span class="pill" id="query-pill">ready</span>
+        <span class="pill" id="query-time" hidden></span>
+        <span class="right">{{MODEL}} · ChromaDB · local Ollama</span>
+    </div>
+
+    <div class="layout">
+        <div class="col">
+            <div class="panel">
+                <div class="panel-head">ingest<b>POST /ingest</b></div>
+                <div class="panel-body">
+                    <div class="cmd" id="ingest-cmd"><span class="dim">$</span> curl -X POST localhost/ingest -F <span class="str">"file=@your.pdf"</span></div>
+                    <label class="drop" id="drop">
+                        <input type="file" accept=".pdf" id="file" multiple>
+                        <span id="drop-label">Drop PDFs here or click to choose</span>
+                    </label>
+                    <div class="status" id="ingest-status"></div>
+                    <div class="docs" id="docs"></div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-head">question</div>
+                <div class="panel-body">
+                    <form class="ask" id="ask">
+                        <input id="question" placeholder="Ask something about your documents" autocomplete="off">
+                        <button id="ask-btn" type="submit">Ask</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-head">answer</div>
+                <div class="panel-body">
+                    <div class="answer" id="answer"><span class="empty">The answer shows up here, with each claim's source marked inline.</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">sources<b id="sources-head"></b></div>
+            <div class="panel-body" id="sources">
+                <p class="empty">The excerpts the answer was built from show up here, best match first.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Plain fetch() against the same endpoints as /docs, so this page adds no
+    // behavior the API does not already have.
+    const $ = (id) => document.getElementById(id);
+
+    function setStatus(id, text, kind) {
+        const el = $(id);
+        el.textContent = text;
+        el.className = "status " + (kind || "");
+    }
+
+    function setPill(text, kind) {
+        $("query-pill").textContent = text;
+        $("query-pill").className = "pill " + (kind || "");
+    }
+
+    async function errorText(resp) {
+        try {
+            const body = await resp.json();
+            if (typeof body.detail === "string") return body.detail;
+            if (Array.isArray(body.detail)) return body.detail.map((d) => d.msg).join("; ");
+        } catch (_) { /* not JSON, e.g. a bare 500 */ }
+        return `Request failed (HTTP ${resp.status}). Check the server terminal for details.`;
+    }
+
+    function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+        ));
+    }
+
+    // ── Documents ──────────────────────────────────────────────────────────
+    async function refreshDocs() {
+        const resp = await fetch("/documents");
+        const list = resp.ok ? await resp.json() : [];
+        $("docs").innerHTML = list.map((d) => `
+            <div class="doc">
+                <span><b>${escapeHtml(d.filename)}</b> · ${d.chunks} chunks</span>
+                <button type="button" data-name="${escapeHtml(d.filename)}">forget</button>
+            </div>`).join("");
+        $("docs").querySelectorAll("button").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                const resp = await fetch(`/documents/${encodeURIComponent(btn.dataset.name)}`, { method: "DELETE" });
+                if (!resp.ok) return setStatus("ingest-status", await errorText(resp), "error");
+                setStatus("ingest-status", `Forgot ${btn.dataset.name}.`, "ok");
+                refreshDocs();
+            });
+        });
+    }
+
+    async function ingest(files) {
+        for (const file of files) {
+            $("drop-label").textContent = file.name;
+            setStatus("ingest-status", `Reading ${file.name}…`, "wait");
+            const form = new FormData();
+            form.append("file", file);
+            const resp = await fetch("/ingest", { method: "POST", body: form });
+            if (!resp.ok) {
+                setStatus("ingest-status", await errorText(resp), "error");
+                continue;
+            }
+            const result = await resp.json();
+            $("ingest-cmd").innerHTML =
+                `<span class="dim">$</span> curl -X POST localhost/ingest -F <span class="str">"file=@${escapeHtml(file.name)}"</span>`;
+            setStatus("ingest-status", JSON.stringify(result), "ok");
+        }
+        $("drop-label").textContent = "Drop PDFs here or click to choose";
+        refreshDocs();
+    }
+
+    const drop = $("drop"), input = $("file");
+    input.addEventListener("change", () => input.files.length && ingest([...input.files]));
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        drop.classList.remove("over");
+        if (e.dataTransfer.files.length) ingest([...e.dataTransfer.files]);
+    });
+
+    // ── Query ──────────────────────────────────────────────────────────────
+    // The prompt tells the model to cite with the "[source: file, page n]" labels
+    // it is shown, so those are picked out of the answer and marked inline.
+    function renderAnswer(text) {
+        return escapeHtml(text).replace(
+            /\[?(source:\s*[^\]\n]+?,\s*page\s*\d+)\]?/gi,
+            (m, label) => `<span class="cite">${label}</span>`,
+        );
+    }
+
+    function renderSources(sources) {
+        $("sources-head").textContent = sources.length
+            ? `${sources.length} retrieved, in relevance order`
+            : "";
+        $("sources").innerHTML = sources.length
+            ? sources.map((s, i) => `
+                <div class="source">
+                    <div class="source-top">
+                        <span class="rank">#${i + 1}</span>
+                        <span>${escapeHtml(s.filename)}</span>
+                        <span class="page">page ${s.page}</span>
+                    </div>
+                    <div class="snippet">${escapeHtml(s.snippet)}</div>
+                </div>`).join("")
+            : '<p class="empty">No excerpts came back for this question.</p>';
+    }
+
+    $("ask").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const question = $("question").value.trim();
+        if (!question) return;
+
+        $("ask-btn").disabled = true;
+        setPill("running", "wait");
+        $("query-time").hidden = true;
+        $("answer").innerHTML = '<span class="empty">Thinking… (a local model can take a few seconds)</span>';
+
+        const started = performance.now();
+        const resp = await fetch("/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question }),
+        });
+        $("query-time").textContent = `${((performance.now() - started) / 1000).toFixed(1)} s`;
+        $("query-time").hidden = false;
+        $("ask-btn").disabled = false;
+
+        if (!resp.ok) {
+            setPill(`${resp.status}`, "error");
+            $("answer").innerHTML = `<span class="status error">${escapeHtml(await errorText(resp))}</span>`;
+            return;
+        }
+        setPill(`${resp.status} OK`, "ok");
+        const result = await resp.json();
+        $("answer").innerHTML = renderAnswer(result.answer);
+        renderSources(result.sources);
+    });
+
+    refreshDocs();
+</script>
+</body>
+</html>

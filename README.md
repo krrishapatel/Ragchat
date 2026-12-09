@@ -47,6 +47,9 @@ ragchat serve
 
 API docs available at http://localhost:8000/docs
 
+Or open http://localhost:8000/demo to upload PDFs and ask questions in the
+browser, with the pages each answer came from listed beside it.
+
 `ragchat serve` binds 127.0.0.1 by default. There is no authentication of any
 kind, so anyone who can reach the port can read every document you have ingested.
 Use `--host` deliberately if you want it elsewhere.

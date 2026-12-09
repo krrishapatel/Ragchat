@@ -2,6 +2,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from ollama import ResponseError
 
 from app.api import app
 from app.config import settings
@@ -38,6 +39,38 @@ async def test_root_redirects_to_demo(client):
     resp = await client.get("/")
     assert resp.status_code == 307
     assert resp.headers["location"] == "/demo"
+
+
+async def test_missing_model_names_the_pull_command(client, tmp_path):
+    pdf = write_pdf(tmp_path / "doc.pdf", ["Some text on a page."])
+    err = ResponseError('model "nomic-embed-text" not found, try pulling it first', 404)
+    with patch("app.api.ingest_pdf", side_effect=err):
+        resp = await client.post("/ingest", files=upload(pdf))
+    assert resp.status_code == 503
+    assert "ollama pull nomic-embed-text" in resp.json()["detail"]
+
+
+async def test_query_with_missing_chat_model(client):
+    err = ResponseError('model "llama3.2" not found, try pulling it first', 404)
+    with patch("app.api.query_documents", side_effect=err):
+        resp = await client.post("/query", json={"question": "anything?"})
+    assert resp.status_code == 503
+    assert "ollama pull llama3.2" in resp.json()["detail"]
+
+
+async def test_other_ollama_errors_pass_through(client):
+    err = ResponseError("something else broke", 500)
+    with patch("app.api.query_documents", side_effect=err):
+        resp = await client.post("/query", json={"question": "anything?"})
+    assert resp.status_code == 502
+    assert "something else broke" in resp.json()["detail"]
+
+
+async def test_ollama_not_running(client):
+    with patch("app.api.query_documents", side_effect=ConnectionError("refused")):
+        resp = await client.post("/query", json={"question": "anything?"})
+    assert resp.status_code == 503
+    assert "ollama serve" in resp.json()["detail"]
 
 
 async def test_health(client):

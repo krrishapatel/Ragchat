@@ -1,9 +1,11 @@
 import html
+import re
 import tempfile
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from ollama import ResponseError
 from pydantic import BaseModel
 from pypdf.errors import PdfReadError
 
@@ -53,6 +55,37 @@ class Document(BaseModel):
 class DeleteResponse(BaseModel):
     filename: str
     chunks_removed: int
+
+
+_MISSING_MODEL = re.compile(r'model "([^"]+)" not found')
+
+
+# Every ingest and query goes through Ollama twice over (chroma's embedder and the
+# chat model). When Ollama is down or a model was never pulled, both used to come
+# back as a bare 500 with the reason only in the server log. 503 says the service
+# is not ready, and the detail says the one command that fixes it.
+@app.exception_handler(ResponseError)
+async def ollama_error(request: Request, err: ResponseError) -> JSONResponse:
+    missing = _MISSING_MODEL.search(err.error or "")
+    if err.status_code == 404 and missing:
+        model = missing.group(1)
+        detail = (
+            f'Ollama does not have the model "{model}". '
+            f"Run `ollama pull {model}` and try again."
+        )
+        return JSONResponse(status_code=503, content={"detail": detail})
+    return JSONResponse(
+        status_code=502, content={"detail": f"Ollama returned an error: {err.error}"}
+    )
+
+
+@app.exception_handler(ConnectionError)
+async def ollama_unreachable(request: Request, err: ConnectionError) -> JSONResponse:
+    detail = (
+        f"Could not reach Ollama at {settings.ollama_base_url}. "
+        "Start it with `ollama serve` and try again."
+    )
+    return JSONResponse(status_code=503, content={"detail": detail})
 
 
 @app.get("/", include_in_schema=False)

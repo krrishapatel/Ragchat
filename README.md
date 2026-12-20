@@ -142,6 +142,43 @@ excerpt in the prompt is labelled `[source: paper.pdf, page 12]` and the model i
 told to cite only what it was shown, but nothing verifies that it did. When the
 two disagree, `sources` is the one to trust.
 
+## Citation eval
+
+`examples/citation_eval.json` holds 16 questions about the sample handbook, each
+with the page that answers it. `ragchat eval` ingests the handbook into a
+throwaway store and checks, for every question, whether the right page comes
+back.
+
+```bash
+ragchat eval                                # offline, no Ollama needed
+ragchat eval --embedder ollama              # with nomic-embed-text
+ragchat eval --embedder ollama --answers    # also checks the page the answer cites
+```
+
+- **hit@1**: the top chunk is from the expected page, so it is the first entry in
+  `sources`.
+- **hit@3**: the expected page is in the top 3 chunks.
+- **answer cites page**: the page numbers written in the answer include the
+  expected one. Generated with the default `RAGCHAT_TOP_K` of 5.
+
+`--embedder hashing` is a bag of hashed words (`app/hashing.py`). It runs
+anywhere and is what the test suite uses, but it only matches shared words, so
+its numbers are a floor for the pipeline and say little about real embeddings.
+
+Measured on the sample handbook, default settings (1000 character chunks, one
+chunk per page here):
+
+| Embedder | hit@1 | hit@3 | answer cites page |
+|----------|-------|-------|-------------------|
+| hashing (offline) | 44% | 69% | |
+| nomic-embed-text | 94% | 100% | 75% (llama3.2) |
+
+With nomic-embed-text the one hit@1 miss is "Why are the spigots drained in
+November?", which ranks the watering page above the winter page. The answer
+check misses 4 of 16: two answers cite no page at all, and two cite a page other
+than the one that answers the question. Retrieval found the right page in all
+four.
+
 ## Ingesting
 
 - A document is identified by its filename. Ingesting the same filename again
@@ -175,6 +212,8 @@ ragchat/
 │   ├── api.py        # FastAPI endpoints
 │   ├── cli.py        # CLI interface
 │   ├── config.py     # Settings (env vars)
+│   ├── evaluate.py   # Citation eval over examples/
+│   ├── hashing.py    # Offline embedder for tests and the eval
 │   ├── ingest.py     # PDF parsing + chunking + embedding
 │   └── query.py      # RAG retrieval + LLM generation
 ├── examples/         # Sample PDF and the script that builds it

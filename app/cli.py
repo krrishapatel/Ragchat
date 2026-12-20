@@ -29,6 +29,24 @@ def _build_parser() -> argparse.ArgumentParser:
     forget_parser = subparsers.add_parser("forget", help="Remove an ingested document")
     forget_parser.add_argument("filename", help="Filename it was ingested as")
 
+    # eval command
+    eval_parser = subparsers.add_parser(
+        "eval", help="Check retrieved and cited pages against examples/"
+    )
+    eval_parser.add_argument("--cases", default=None, help="Eval cases JSON file")
+    eval_parser.add_argument("--k", type=int, default=3, help="Chunks to retrieve")
+    eval_parser.add_argument(
+        "--embedder",
+        choices=["hashing", "ollama"],
+        default="hashing",
+        help="hashing runs offline; ollama uses the configured embedding model",
+    )
+    eval_parser.add_argument(
+        "--answers",
+        action="store_true",
+        help="Also generate each answer and check the page it cites (needs Ollama)",
+    )
+
     # serve command
     serve_parser = subparsers.add_parser("serve", help="Start the API server")
     serve_parser.add_argument("--host", default=settings.api_host)
@@ -79,6 +97,17 @@ def main():
             print(f"error: no document named {args.filename}", file=sys.stderr)
             sys.exit(1)
         print(f"Removed {args.filename} ({removed} chunks)")
+
+    elif args.command == "eval":
+        from app import evaluate
+
+        results = evaluate.run(
+            cases_path=args.cases or evaluate.DEFAULT_CASES,
+            k=args.k,
+            embedder=args.embedder,
+            answers=args.answers,
+        )
+        print(evaluate.report(results, args.k))
 
     elif args.command == "serve":
         # reload defaults off. It used to be on unconditionally, which watches the

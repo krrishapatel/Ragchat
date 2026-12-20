@@ -15,60 +15,15 @@ Only the embedder is stubbed, because embedding is the one step that needs a
 running Ollama.
 """
 
-import hashlib
-
-import numpy as np
 import pytest
-from chromadb.api.types import EmbeddingFunction
 
 from app import ingest
 from app.config import settings
+from app.hashing import HashingEmbeddingFunction
 
 # Captured before the autouse fixture replaces it, so a test can still ask
 # whether the real embedding function is constructible.
 UNPATCHED_GET_EMBEDDING_FN = ingest.get_embedding_fn
-
-_DIM = 64
-
-
-class HashingEmbeddingFunction(EmbeddingFunction):
-    """Bag of words hashed into a fixed number of buckets, then normalised.
-
-    Deterministic and offline, and similar enough to a real embedding that cosine
-    ranking puts the chunk sharing the most words with the question first, which
-    is all any retrieval test here relies on.
-    """
-
-    def __init__(self):
-        pass
-
-    def __call__(self, input):
-        vectors = []
-        for text in input:
-            vector = np.zeros(_DIM, dtype=np.float32)
-            for word in text.lower().split():
-                bucket = int(hashlib.sha1(word.encode()).hexdigest(), 16) % _DIM
-                vector[bucket] += 1.0
-            norm = np.linalg.norm(vector)
-            vectors.append(vector / norm if norm else vector)
-        return vectors
-
-    @staticmethod
-    def name():
-        return "hashing-test"
-
-    def get_config(self):
-        return {}
-
-    @staticmethod
-    def build_from_config(config):
-        return HashingEmbeddingFunction()
-
-    def default_space(self):
-        return "cosine"
-
-    def supported_spaces(self):
-        return ["cosine", "l2", "ip"]
 
 
 @pytest.fixture(autouse=True)

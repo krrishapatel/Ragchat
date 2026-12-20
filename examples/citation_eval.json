@@ -1,0 +1,21 @@
+{
+  "document": "garden-handbook.pdf",
+  "cases": [
+    {"question": "How big is a standard plot?", "page": 1},
+    {"question": "What happens if I stop looking after my bed?", "page": 1},
+    {"question": "Is there an option for gardeners who can't kneel?", "page": 1},
+    {"question": "When is the best time of day to water?", "page": 2},
+    {"question": "What do we do during a drought?", "page": 2},
+    {"question": "Can I put meat or dairy scraps in the compost?", "page": 3},
+    {"question": "My compost pile smells sour, what should I do?", "page": 3},
+    {"question": "How do I get into the tool shed?", "page": 4},
+    {"question": "Where is the first aid kit?", "page": 4},
+    {"question": "How do I get rid of slugs?", "page": 5},
+    {"question": "Are chemical sprays allowed?", "page": 5},
+    {"question": "Where does extra produce go?", "page": 6},
+    {"question": "When is the harvest supper?", "page": 6},
+    {"question": "How much does membership cost?", "page": 7},
+    {"question": "What should I plant in my bed over the winter?", "page": 7},
+    {"question": "Why are the spigots drained in November?", "page": 7}
+  ]
+}

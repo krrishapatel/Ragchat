@@ -36,20 +36,23 @@ def format_context(documents: list[str], metadatas: list[dict]) -> str:
     )
 
 
-def query_documents(question: str) -> dict:
-    client = get_chroma_client()
-    collection = get_or_create_collection(client)
+def retrieve(question: str, k: int | None = None) -> tuple[list[str], list[dict]]:
+    """The `k` chunks closest to the question, best first, with their metadata.
 
-    results = collection.query(
-        query_texts=[question],
-        n_results=settings.top_k,
-    )
-
+    Split out of `query_documents` so retrieval can be measured on its own,
+    without a model writing an answer. See app/evaluate.py.
+    """
+    collection = get_or_create_collection(get_chroma_client())
+    results = collection.query(query_texts=[question], n_results=k or settings.top_k)
     if not results["documents"] or not results["documents"][0]:
-        return {"answer": NOTHING_INGESTED, "sources": []}
+        return [], []
+    return results["documents"][0], results["metadatas"][0]
 
-    documents = results["documents"][0]
-    metadatas = results["metadatas"][0]
+
+def query_documents(question: str) -> dict:
+    documents, metadatas = retrieve(question)
+    if not documents:
+        return {"answer": NOTHING_INGESTED, "sources": []}
 
     # One entry per document and page, keeping the snippet from the best-ranked
     # chunk of that page. Deduplicating on the whole record including the snippet

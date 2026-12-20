@@ -68,6 +68,21 @@ ragchat documents
 ragchat forget document.pdf
 ```
 
+### Try it on the sample PDF
+
+`examples/garden-handbook.pdf` is a short handbook for a made-up community
+garden, seven pages with one topic each. With Ollama running:
+
+```bash
+make demo
+make demo DEMO_QUESTION="What can go in the compost?"
+```
+
+This ingests the handbook into its own store under `data/demo-chroma`, so it
+does not touch your documents, and asks it a question. The text lives in
+`examples/make_sample_pdf.py`; `make sample-pdf` rebuilds the PDF after an edit
+(needs `pip install -e ".[examples]"`).
+
 ### Docker
 
 ```bash
@@ -162,6 +177,7 @@ ragchat/
 │   ├── config.py     # Settings (env vars)
 │   ├── ingest.py     # PDF parsing + chunking + embedding
 │   └── query.py      # RAG retrieval + LLM generation
+├── examples/         # Sample PDF and the script that builds it
 ├── tests/
 ├── Dockerfile
 ├── docker-compose.yml

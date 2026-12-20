@@ -32,6 +32,8 @@ dev = [
     # pulls it in anyway; named here because the tests import it directly.
     "numpy>=1.26.0",
 ]
+# Only examples/make_sample_pdf.py uses it, to rebuild the sample PDF.
+examples = ["reportlab>=4.0"]
 
 [project.scripts]
 ragchat = "app.cli:main"

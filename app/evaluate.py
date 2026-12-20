@@ -14,6 +14,7 @@ store and, for every question, checks:
 Retrieval needs an embedder. `--embedder hashing` uses the offline bag of words
 in app/hashing.py, so it runs anywhere, including CI. `--embedder ollama` uses
 the configured embedding model, which is what the app really runs with.
+`--rerank` turns on the BM25 re-ranking step in app/rerank.py.
 """
 
 import json
@@ -73,6 +74,7 @@ def run(
     k: int = 3,
     embedder: str = "hashing",
     answers: bool = False,
+    rerank: bool = False,
 ) -> list[CaseResult]:
     """Ingest the eval's document into a temp store and score every case."""
     from app.query import query_documents, retrieve
@@ -89,14 +91,14 @@ def run(
             ingest.ingest_pdf(pdf)
             results = []
             for case in cases:
-                _, metadatas = retrieve(case["question"], k=k)
+                _, metadatas = retrieve(case["question"], k=k, rerank=rerank)
                 result = CaseResult(
                     question=case["question"],
                     expected=case["page"],
                     retrieved=[m["page"] for m in metadatas],
                 )
                 if answers:
-                    answer = query_documents(case["question"])["answer"]
+                    answer = query_documents(case["question"], rerank=rerank)["answer"]
                     result.cited = cited_pages(answer)
                 results.append(result)
             return results

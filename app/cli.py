@@ -23,6 +23,9 @@ def _build_parser() -> argparse.ArgumentParser:
     # query command
     query_parser = subparsers.add_parser("query", help="Ask a question")
     query_parser.add_argument("question", help="Your question")
+    query_parser.add_argument(
+        "--rerank", action="store_true", default=None, help="Re-rank with BM25"
+    )
 
     # documents commands
     subparsers.add_parser("documents", help="List ingested documents")
@@ -46,6 +49,7 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Also generate each answer and check the page it cites (needs Ollama)",
     )
+    eval_parser.add_argument("--rerank", action="store_true", help="Re-rank with BM25")
 
     # serve command
     serve_parser = subparsers.add_parser("serve", help="Start the API server")
@@ -77,7 +81,7 @@ def main():
         print(f"  Chunks: {result['chunks']}")
 
     elif args.command == "query":
-        result = query_documents(args.question)
+        result = query_documents(args.question, rerank=args.rerank)
         print(f"\n{result['answer']}\n")
         if result["sources"]:
             print("Sources:")
@@ -106,6 +110,7 @@ def main():
             k=args.k,
             embedder=args.embedder,
             answers=args.answers,
+            rerank=args.rerank,
         )
         print(evaluate.report(results, args.k))
 

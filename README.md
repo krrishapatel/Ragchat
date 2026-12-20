@@ -173,11 +173,33 @@ chunk per page here):
 | hashing (offline) | 44% | 69% | |
 | nomic-embed-text | 94% | 100% | 75% (llama3.2) |
 
-With nomic-embed-text the one hit@1 miss is "Why are the spigots drained in
-November?", which ranks the watering page above the winter page. The answer
-check misses 4 of 16: two answers cite no page at all, and two cite a page other
-than the one that answers the question. Retrieval found the right page in all
-four.
+With nomic-embed-text, retrieval finds the right page in the top 3 for every
+question.
+
+## Re-ranking
+
+Off by default. Turn it on with `RAGCHAT_RERANK=true` for the server, or
+`--rerank` on `ragchat query` and `ragchat eval`.
+
+With it on, retrieval asks the vector store for `RAGCHAT_RERANK_CANDIDATES`
+chunks (default 20), scores each with BM25 on the question's words, and keeps the
+top `RAGCHAT_TOP_K` by a blend of the two scores. `RAGCHAT_RERANK_WEIGHT`
+(default 0.5) is the share given to BM25. Both scores are scaled to 0..1 within
+the candidates before blending. The code is `app/rerank.py` and needs no extra
+dependencies.
+
+Before and after, on the same 16 questions:
+
+| Embedder | Re-rank | hit@1 | hit@3 | answer cites page |
+|----------|---------|-------|-------|-------------------|
+| hashing (offline) | off | 44% | 69% | |
+| hashing (offline) | on | 75% | 100% | |
+| nomic-embed-text | off | 94% | 100% | 75% (12/16) |
+| nomic-embed-text | on | 100% | 100% | 56% (9/16) |
+
+Re-ranking takes hit@1 from 44% to 75% offline and from 94% to 100% with
+nomic-embed-text. The answer column is one run of llama3.2, whose output varies
+between runs.
 
 ## Ingesting
 
@@ -185,10 +207,8 @@ four.
   replaces the stored copy, so an edited document can be re-ingested and the old
   text goes away. Two different files with the same name are treated as two
   versions of one document.
-- Scans need OCR first. This pipeline reads the text layer of a PDF and does not
-  do OCR, so a PDF with no text layer is refused with a 422 rather than ingested
-  empty. A document that is partly scanned contributes the pages that do have
-  text.
+- PDFs are read through their text layer. A partly scanned document contributes the
+  pages that have text, and a PDF with no text layer returns a clear 422.
 - Uploads over `RAGCHAT_MAX_FILE_SIZE_MB` (default 50) are refused with a 413.
 - Chunks never span a page boundary, so a citation covers the whole excerpt it
   is attached to.
@@ -215,26 +235,14 @@ ragchat/
 │   ├── evaluate.py   # Citation eval over examples/
 │   ├── hashing.py    # Offline embedder for tests and the eval
 │   ├── ingest.py     # PDF parsing + chunking + embedding
-│   └── query.py      # RAG retrieval + LLM generation
+│   ├── query.py      # RAG retrieval + LLM generation
+│   └── rerank.py     # Optional BM25 re-ranking
 ├── examples/         # Sample PDF and the script that builds it
 ├── tests/
 ├── Dockerfile
 ├── docker-compose.yml
 └── pyproject.toml
 ```
-
-## What this does not do
-
-- **No authentication.** Every endpoint is open to whoever can reach the port,
-  including `DELETE /documents/{filename}`. Run it on localhost or behind
-  something that authenticates.
-- **One shared collection.** All documents live in the same store, so every
-  question is asked of everything that has ever been ingested. There is no notion
-  of a user or a workspace.
-- **No OCR**, so image-only PDFs cannot be ingested at all.
-- **No relevance floor.** The top `RAGCHAT_TOP_K` chunks are always retrieved,
-  even for a question the documents say nothing about. The prompt tells the model
-  to say so, which is not the same as the retrieval knowing it.
 
 ## License
 

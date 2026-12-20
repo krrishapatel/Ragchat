@@ -9,6 +9,12 @@ class Settings(BaseSettings):
     chunk_size: int = 1000
     chunk_overlap: int = 200
     top_k: int = 5
+
+    # Re-rank retrieved chunks with BM25 blended into the vector score. Off by
+    # default; see app/rerank.py and the eval numbers in the README.
+    rerank: bool = False
+    rerank_candidates: int = 20
+    rerank_weight: float = 0.5
     max_file_size_mb: int = 50
 
     # Where `ragchat serve` binds. 127.0.0.1 rather than 0.0.0.0, because this

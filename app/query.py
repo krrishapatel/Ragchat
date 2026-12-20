@@ -2,6 +2,7 @@ from langchain_ollama import ChatOllama
 
 from app.config import settings
 from app.ingest import get_chroma_client, get_or_create_collection
+from app.rerank import rerank as rerank_chunks
 
 SYSTEM_PROMPT = (
     "You are a helpful assistant that answers questions "
@@ -36,21 +37,40 @@ def format_context(documents: list[str], metadatas: list[dict]) -> str:
     )
 
 
-def retrieve(question: str, k: int | None = None) -> tuple[list[str], list[dict]]:
+def retrieve(
+    question: str, k: int | None = None, rerank: bool | None = None
+) -> tuple[list[str], list[dict]]:
     """The `k` chunks closest to the question, best first, with their metadata.
 
     Split out of `query_documents` so retrieval can be measured on its own,
     without a model writing an answer. See app/evaluate.py.
+
+    With `rerank` (default `settings.rerank`), a wider pool of candidates is
+    fetched and re-ordered by app/rerank.py before the top `k` are kept.
     """
+    k = k or settings.top_k
+    rerank = settings.rerank if rerank is None else rerank
+    pool = max(k, settings.rerank_candidates) if rerank else k
+
     collection = get_or_create_collection(get_chroma_client())
-    results = collection.query(query_texts=[question], n_results=k or settings.top_k)
+    results = collection.query(query_texts=[question], n_results=pool)
     if not results["documents"] or not results["documents"][0]:
         return [], []
-    return results["documents"][0], results["metadatas"][0]
+    documents, metadatas = results["documents"][0], results["metadatas"][0]
+    if not rerank:
+        return documents, metadatas
+    return rerank_chunks(
+        question,
+        documents,
+        metadatas,
+        results["distances"][0],
+        k=k,
+        weight=settings.rerank_weight,
+    )
 
 
-def query_documents(question: str) -> dict:
-    documents, metadatas = retrieve(question)
+def query_documents(question: str, rerank: bool | None = None) -> dict:
+    documents, metadatas = retrieve(question, rerank=rerank)
     if not documents:
         return {"answer": NOTHING_INGESTED, "sources": []}
 
